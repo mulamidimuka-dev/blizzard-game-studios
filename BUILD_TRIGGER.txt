@@ -1,1 +1,1 @@
-Trigger APK export after correcting Android preset options.
+Trigger APK build with Android preset and toolchain diagnostics.
