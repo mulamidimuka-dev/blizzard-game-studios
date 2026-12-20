@@ -1,1 +1,1 @@
-Rebuild after aligning Android SDK/NDK and debug signing setup.
+Trigger Android export after adding the complete SDK package set.
