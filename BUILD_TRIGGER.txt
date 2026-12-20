@@ -1,1 +1,1 @@
-Trigger Android APK rebuild using the corrected workflow configuration.
+Trigger Android build after correcting SDK package selection.
