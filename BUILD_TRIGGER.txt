@@ -1,1 +1,1 @@
-Trigger APK build with Android preset and toolchain diagnostics.
+Trigger final APK export after correcting Godot project identifier.
