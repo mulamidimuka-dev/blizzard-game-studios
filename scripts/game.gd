@@ -4,26 +4,25 @@ const TILE_SIZE := 2200.0
 const SAVE_PATH := "user://demons_profile.cfg"
 
 var player: CharacterBody3D
-var enemy: CharacterBody3D
+var beacon: Node3D
+var beacon_ring: MeshInstance3D
 var hp_label: Label
 var state_label: Label
 var objective_label: Label
 var transform_button: Button
+var scan_button: Button
 var move := {"forward": false, "back": false, "left": false, "right": false}
-var health := 100.0
 var energy := 100.0
-var enemy_hp := 100.0
 var awakened := false
 var speed := 7.0
-var attack_lock := 0.0
-var ability_lock := 0.0
-var defeated := false
+var scan_cooldown := 0.0
+var beacon_active := false
+var scan_count := 0
 
 func _ready() -> void:
 	environment_setup()
 	world_setup()
 	player_setup()
-	enemy_setup()
 	hud_setup()
 	load_save()
 	refresh_hud()
@@ -53,9 +52,11 @@ func environment_setup() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	world.environment = env
 	add_child(world)
+
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48, -28, 0)
 	sun.light_energy = 1.3
+	sun.shadow_enabled = true
 	add_child(sun)
 
 func world_setup() -> void:
@@ -68,6 +69,7 @@ func world_setup() -> void:
 	floor.material_override = material(Color(0.19, 0.23, 0.17))
 	floor.position.y = -0.2
 	add_child(floor)
+
 	var body := StaticBody3D.new()
 	var shape_node := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -76,6 +78,7 @@ func world_setup() -> void:
 	shape_node.position.y = -0.7
 	body.add_child(shape_node)
 	add_child(body)
+
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 731942
 	for i in range(150):
@@ -151,25 +154,31 @@ func spawn_ruin(pos: Vector3) -> void:
 		add_child(pillar)
 
 func spawn_beacon(pos: Vector3) -> void:
-	var ring := MeshInstance3D.new()
+	beacon = Node3D.new()
+	beacon.name = "AncientSignalBeacon"
+	beacon.position = pos
+	add_child(beacon)
+
+	beacon_ring = MeshInstance3D.new()
 	var tm := TorusMesh.new()
 	tm.inner_radius = 2.2
 	tm.outer_radius = 2.55
-	ring.mesh = tm
-	ring.position = pos + Vector3(0,4,0)
-	ring.rotation_degrees.x = 90
-	ring.material_override = material(Color(0.85,0.15,0.2),0.55,0.25)
-	add_child(ring)
-	var glow := OmniLight3D.new()
-	glow.position = pos + Vector3(0,5,0)
-	glow.light_color = Color(1,0.12,0.18)
-	glow.light_energy = 3
-	glow.omni_range = 18
-	add_child(glow)
+	beacon_ring.mesh = tm
+	beacon_ring.position = Vector3(0,4,0)
+	beacon_ring.rotation_degrees.x = 90
+	beacon_ring.material_override = material(Color(0.85,0.15,0.2),0.55,0.25)
+	beacon.add_child(beacon_ring)
+
+	var light := OmniLight3D.new()
+	light.position = Vector3(0,5,0)
+	light.light_color = Color(1,0.12,0.18)
+	light.light_energy = 3
+	light.omni_range = 18
+	beacon.add_child(light)
 
 func player_setup() -> void:
 	player = CharacterBody3D.new()
-	player.name = "Sovereign"
+	player.name = "SovereignExplorer"
 	player.position = Vector3(0,2,12)
 	var col := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
@@ -178,11 +187,13 @@ func player_setup() -> void:
 	col.shape = capsule
 	col.position.y = 1.2
 	player.add_child(col)
+
 	var visual := Node3D.new()
 	visual.name = "Visual"
 	player.add_child(visual)
 	build_hero_mesh(visual)
 	add_child(player)
+
 	var pivot := Node3D.new()
 	pivot.position = Vector3(0,2.1,0)
 	player.add_child(pivot)
@@ -240,39 +251,6 @@ func add_cone(p: Node3D, pos: Vector3, size: Vector3, mat: Material, rot: Vector
 	node.material_override = mat
 	p.add_child(node)
 
-func enemy_setup() -> void:
-	enemy = CharacterBody3D.new()
-	enemy.name = "VoidStalker"
-	enemy.position = Vector3(0,0,-28)
-	var col := CollisionShape3D.new()
-	var shape := CapsuleShape3D.new()
-	shape.radius = 0.8
-	shape.height = 2.8
-	col.shape = shape
-	col.position.y = 1.4
-	enemy.add_child(col)
-	var body := MeshInstance3D.new()
-	var bm := SphereMesh.new()
-	bm.radius = 1
-	bm.height = 2.5
-	body.mesh = bm
-	body.position.y = 1.4
-	body.scale = Vector3(0.9,1.35,0.8)
-	body.material_override = material(Color(0.055,0.045,0.09),0.55,0.28)
-	enemy.add_child(body)
-	for i in range(3):
-		var spike := MeshInstance3D.new()
-		var sm := CylinderMesh.new()
-		sm.top_radius = 0
-		sm.bottom_radius = 0.25
-		sm.height = 1
-		spike.mesh = sm
-		spike.position = Vector3((i-1)*0.45,2.55,0.1)
-		spike.rotation_degrees.z = (i-1)*18
-		spike.material_override = material(Color(0.32,0.045,0.1),0.3,0.3)
-		enemy.add_child(spike)
-	add_child(enemy)
-
 func hud_setup() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -289,34 +267,34 @@ func hud_setup() -> void:
 	state_label.add_theme_font_size_override("font_size",16)
 	vbox.add_child(state_label)
 	objective_label = Label.new()
-	objective_label.text = "OBJECTIF • Approche le signal rouge"
+	objective_label.text = "OBJECTIF • Explore le signal ancien"
 	objective_label.add_theme_font_size_override("font_size",18)
 	objective_label.position = Vector2(18,128)
 	layer.add_child(objective_label)
+
 	var row := HBoxContainer.new()
 	row.anchor_left = 0.5
 	row.anchor_right = 0.5
 	row.anchor_top = 1.0
 	row.anchor_bottom = 1.0
-	row.offset_left = -350
-	row.offset_right = 350
+	row.offset_left = -315
+	row.offset_right = 315
 	row.offset_top = -92
 	row.offset_bottom = -14
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation",7)
+	row.add_theme_constant_override("separation",8)
 	layer.add_child(row)
 	add_move_button(row,"◀","left")
 	add_move_button(row,"▲","forward")
 	add_move_button(row,"▼","back")
 	add_move_button(row,"▶","right")
-	add_action_button(row,"ATTAQUE",attack)
-	add_action_button(row,"ÉCLAT",ability)
+	scan_button = add_action_button(row,"SCANNER",scan_beacon)
 	transform_button = add_action_button(row,"ÉVEIL",toggle_awaken)
 
 func add_move_button(parent: HBoxContainer, text_value: String, key: String) -> void:
 	var b := Button.new()
 	b.text = text_value
-	b.custom_minimum_size = Vector2(52,58)
+	b.custom_minimum_size = Vector2(56,58)
 	b.button_down.connect(func(): move[key] = true)
 	b.button_up.connect(func(): move[key] = false)
 	parent.add_child(b)
@@ -324,17 +302,14 @@ func add_move_button(parent: HBoxContainer, text_value: String, key: String) -> 
 func add_action_button(parent: HBoxContainer, caption: String, callback: Callable) -> Button:
 	var b := Button.new()
 	b.text = caption
-	b.custom_minimum_size = Vector2(82,58)
+	b.custom_minimum_size = Vector2(100,58)
 	b.pressed.connect(callback)
 	parent.add_child(b)
 	return b
 
 func _physics_process(delta: float) -> void:
-	if defeated:
-		return
-	attack_lock = maxf(0,attack_lock-delta)
-	ability_lock = maxf(0,ability_lock-delta)
-	energy = minf(100,energy+delta*(5 if awakened else 8))
+	scan_cooldown = maxf(0.0,scan_cooldown-delta)
+	energy = minf(100.0,energy+delta*(5.0 if awakened else 8.0))
 	var direction := Vector3.ZERO
 	if move.forward: direction.z -= 1
 	if move.back: direction.z += 1
@@ -351,52 +326,44 @@ func _physics_process(delta: float) -> void:
 		player.velocity.z = move_toward(player.velocity.z,0,speed*5*delta)
 	player.velocity.y -= 18*delta
 	player.move_and_slide()
-	update_enemy(delta)
+	update_objective()
 	refresh_hud()
 
-func update_enemy(delta: float) -> void:
-	if enemy_hp <= 0: return
-	var offset := player.global_position-enemy.global_position
-	var distance := offset.length()
-	if distance > 3.2 and distance < 34:
-		var d := offset.normalized()
-		enemy.velocity.x = d.x*2.7
-		enemy.velocity.z = d.z*2.7
-		enemy.rotation.y = atan2(-d.x,-d.z)
+func scan_beacon() -> void:
+	if scan_cooldown > 0.0 or beacon_active:
+		return
+	if player.global_position.distance_to(beacon.global_position) > 16.0:
+		objective_label.text = "SIGNAL TROP ÉLOIGNÉ • Approche du relais rouge"
+		return
+	scan_cooldown = 2.0
+	beacon_active = true
+	scan_count += 1
+	energy = minf(100.0,energy+30.0)
+	beacon_ring.material_override = material(Color(0.2,0.85,0.72),0.55,0.22)
+	var light := beacon.get_child(1) as OmniLight3D
+	if light:
+		light.light_color = Color(0.15,1.0,0.72)
+		light.light_energy = 4.0
+	objective_label.text = "RELAIS ACTIVÉ • Données planétaires récupérées"
+
+func update_objective() -> void:
+	if beacon_active:
+		objective_label.text = "RELAIS SÉCURISÉ • Continue l'exploration"
+	elif player.global_position.distance_to(beacon.global_position) < 28.0:
+		objective_label.text = "SIGNAL DÉTECTÉ • Approche et scanne le relais"
 	else:
-		enemy.velocity.x = move_toward(enemy.velocity.x,0,5*delta)
-		enemy.velocity.z = move_toward(enemy.velocity.z,0,5*delta)
-	enemy.velocity.y -= 18*delta
-	enemy.move_and_slide()
-	if distance < 2.8 and randf() < delta*0.45:
-		health = maxf(0,health-(7 if not awakened else 4))
-		if health <= 0:
-			defeated = true
-			objective_label.text = "SIGNAL PERDU • Relance l'application"
-
-func attack() -> void:
-	if attack_lock > 0: return
-	attack_lock = 0.55
-	if enemy_hp > 0 and player.global_position.distance_to(enemy.global_position) < (5.2 if awakened else 4.2):
-		enemy_hp = maxf(0,enemy_hp-(24 if awakened else 15))
-		if enemy_hp <= 0: objective_label.text = "OBJECTIF TERMINÉ • Gardien vaincu"
-
-func ability() -> void:
-	if ability_lock > 0 or energy < 25: return
-	ability_lock = 4
-	energy -= 25
-	if enemy_hp > 0 and player.global_position.distance_to(enemy.global_position) < 14:
-		enemy_hp = maxf(0,enemy_hp-(38 if awakened else 27))
-		if enemy_hp <= 0: objective_label.text = "OBJECTIF TERMINÉ • Gardien vaincu"
+		objective_label.text = "OBJECTIF • Explore les ruines et trouve le signal rouge"
 
 func toggle_awaken() -> void:
 	if awakened:
 		awakened = false
-		speed = 7
+		speed = 7.0
 	else:
-		if energy < 35: return
+		if energy < 35.0:
+			objective_label.text = "ÉNERGIE INSUFFISANTE • Scanne le relais"
+			return
 		awakened = true
-		energy -= 35
+		energy -= 35.0
 		speed = 9.5
 		var visual := player.get_node("Visual")
 		for part in visual.get_children():
@@ -410,18 +377,22 @@ func toggle_awaken() -> void:
 	refresh_hud()
 
 func refresh_hud() -> void:
-	if hp_label == null: return
-	hp_label.text = "VITALITÉ %d  •  ÉNERGIE %d" % [int(health),int(energy)]
-	state_label.text = "FORME %s  •  GARDIEN %d%%" % ["SOUVERAIN" if awakened else "HUMAINE",int(enemy_hp)]
-	if enemy_hp <= 0: objective_label.text = "SIGNAL SÉCURISÉ • Exploration libre"
+	if hp_label == null:
+		return
+	hp_label.text = "ÉNERGIE %d%%  •  RELAIS %s" % [int(energy),"ACTIF" if beacon_active else "INACTIF"]
+	state_label.text = "ÉTAT %s  •  SCANS %d" % ["SOUVERAIN" if awakened else "HUMAIN",scan_count]
 
 func load_save() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) == OK:
 		awakened = bool(cfg.get_value("profile","awakening_seen",false))
+		beacon_active = bool(cfg.get_value("profile","beacon_active",false))
+		scan_count = int(cfg.get_value("profile","scan_count",0))
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
 		var cfg := ConfigFile.new()
 		cfg.set_value("profile","awakening_seen",awakened)
+		cfg.set_value("profile","beacon_active",beacon_active)
+		cfg.set_value("profile","scan_count",scan_count)
 		cfg.save(SAVE_PATH)
