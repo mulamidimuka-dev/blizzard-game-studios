@@ -1,1 +1,1 @@
-Trigger Android export after adding the complete SDK package set.
+Trigger Android export with explicit Godot EditorSettings configuration.
