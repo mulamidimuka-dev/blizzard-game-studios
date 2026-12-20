@@ -1,1 +1,1 @@
-Trigger APK build after removing invalid Android SDK overrides.
+Rebuild after aligning Android SDK/NDK and debug signing setup.
