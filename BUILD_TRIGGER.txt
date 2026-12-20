@@ -1,1 +1,1 @@
-Trigger final APK export after correcting Godot project identifier.
+Trigger Android APK export with ETC2/ASTC texture import enabled.
