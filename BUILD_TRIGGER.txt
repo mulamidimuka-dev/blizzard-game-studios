@@ -1,1 +1,1 @@
-Rebuild Android APK after correcting export preset defaults.
+Trigger APK build after removing invalid Android SDK overrides.
