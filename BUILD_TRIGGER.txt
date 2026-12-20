@@ -1,1 +1,1 @@
-Trigger APK rebuild with corrected Godot CI bootstrap script.
+Trigger APK export after correcting Android preset options.
