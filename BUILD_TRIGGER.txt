@@ -1,1 +1,1 @@
-Trigger Android export with explicit Godot EditorSettings configuration.
+Trigger APK rebuild with corrected Godot CI bootstrap script.
