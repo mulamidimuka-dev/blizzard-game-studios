@@ -1,1 +1,1 @@
-Rebuild after enabling matching Godot Android export templates.
+Rebuild Android APK after correcting export preset defaults.
