@@ -30,7 +30,7 @@ jobs:
 
       - name: Install Godot 4.4 Android SDK requirements
         run: |
-          sdkmanager --install "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313"
+          sdkmanager --install "platforms;android-34" "build-tools;34.0.0" "cmdline-tools;latest" "cmake;3.10.2.4988404" "ndk;23.2.8568313"
           echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/23.2.8568313" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
 
@@ -55,7 +55,7 @@ jobs:
       - name: Export debug APK
         run: |
           mkdir -p build
-          godot --headless --path . --export-debug "Android" build/DEMONS_BEYOND_THE_STARS.apk
+          godot --headless --verbose --path . --export-debug "Android" build/DEMONS_BEYOND_THE_STARS.apk
 
       - name: Verify APK exists and report size
         run: |
