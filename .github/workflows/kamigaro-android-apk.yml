@@ -1,0 +1,185 @@
+name: KAMIGARO Android APK
+
+on:
+  push:
+    branches: [kamigaro-soul-dynasty]
+    paths:
+      - 'kamigaro-soul-dynasty/**'
+      - '.github/workflows/kamigaro-android-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: 4.4.1
+
+jobs:
+  checks:
+    name: Smoke test + screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: kamigaro-soul-dynasty
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.4.1
+          use-dotnet: false
+          include-templates: false
+
+      - name: Import project
+        run: |
+          set -o pipefail
+          godot --headless --editor --path . --quit 2>&1 | tee import.log || true
+          grep -E "SCRIPT ERROR|Parse Error|SHADER ERROR" import.log | head -40 | while read -r l; do echo "::error::$l"; done || true
+
+      - name: Smoke test (headless)
+        id: smoke
+        run: |
+          set -o pipefail
+          timeout 900 godot --headless --path . res://scenes/smoke.tscn 2>&1 | tee smoke.log || true
+          grep -E "SCRIPT ERROR|Parse Error|Invalid call|Invalid access|Nonexistent function|SMOKE_FAIL" smoke.log | sort -u | head -40 | while read -r l; do echo "::error::$l"; done || true
+          grep -q "SMOKE_OK" smoke.log
+          ! grep -qE "SCRIPT ERROR|Parse Error" smoke.log
+
+      - name: Install software rendering stack
+        if: always()
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 libegl1 libxcursor1 libxinerama1 libxi6 libxrandr2 libasound2t64 libpulse0 || true
+
+      - name: Screenshots (software OpenGL)
+        if: always()
+        continue-on-error: true
+        env:
+          PREVIEW_DIR: ${{ github.workspace }}/previews
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -o pipefail
+          mkdir -p "$PREVIEW_DIR"
+          timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" godot --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 --path . res://scenes/preview.tscn 2>&1 | tee preview.log || true
+          grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error" preview.log | sort -u | head -40 | while read -r l; do echo "::warning::$l"; done || true
+
+      - name: Publish screenshots and logs
+        if: always()
+        continue-on-error: true
+        run: |
+          rm -rf "$RUNNER_TEMP/pub" && mkdir -p "$RUNNER_TEMP/pub"
+          cp -r "$GITHUB_WORKSPACE/previews/." "$RUNNER_TEMP/pub/" 2>/dev/null || true
+          cp import.log smoke.log preview.log "$RUNNER_TEMP/pub/" 2>/dev/null || true
+          cd "$RUNNER_TEMP/pub"
+          git init -q -b kamigaro-previews
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -qm "previews run ${GITHUB_RUN_NUMBER} (${GITHUB_SHA})"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" kamigaro-previews
+
+  apk:
+    name: Export Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: kamigaro-soul-dynasty
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Godot 4.4 Android SDK requirements
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager --install "platforms;android-34" "build-tools;34.0.0" "cmdline-tools;latest" "cmake;3.10.2.4988404" "ndk;23.2.8568313"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/23.2.8568313" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+
+      - name: Create temporary Android debug keystore
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+
+      - name: Install Godot and matching export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.4.1
+          use-dotnet: false
+          include-templates: true
+
+      - name: Import project and validate scripts
+        run: |
+          set -o pipefail
+          godot --headless --editor --path . --quit 2>&1 | tee import.log || true
+          grep -E "SCRIPT ERROR|Parse Error" import.log | head -40 | while read -r l; do echo "::error::$l"; done || true
+          ! grep -qE "SCRIPT ERROR|Parse Error" import.log
+
+      - name: Configure Android paths in Godot EditorSettings
+        run: godot --headless --editor --path . --script res://scripts/configure_android_export.gd --quit
+
+      - name: Verify Android toolchain and Godot settings
+        run: |
+          test -f "$HOME/.android/debug.keystore"
+          test -d "$ANDROID_HOME/platforms/android-34"
+          test -d "$ANDROID_HOME/build-tools/34.0.0"
+          test -d "$ANDROID_NDK_ROOT"
+          grep -E 'export/android/(java_sdk_path|android_sdk_path)' "$HOME/.config/godot/editor_settings-4.4.tres"
+
+      - name: Export debug APK
+        run: |
+          mkdir -p build
+          godot --headless --verbose --path . --export-debug "Android" build/KAMIGARO_SOUL_DYNASTY.apk 2>&1 | tee export.log
+
+      - name: Verify APK exists and report size
+        run: |
+          test -s build/KAMIGARO_SOUL_DYNASTY.apk
+          ls -lh build/KAMIGARO_SOUL_DYNASTY.apk
+          stat -c 'APK_BYTES=%s' build/KAMIGARO_SOUL_DYNASTY.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KAMIGARO-Android-APK
+          path: kamigaro-soul-dynasty/build/KAMIGARO_SOUL_DYNASTY.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish APK to branch kamigaro-builds
+        continue-on-error: true
+        run: |
+          rm -rf "$RUNNER_TEMP/pubapk" && mkdir -p "$RUNNER_TEMP/pubapk"
+          cp build/KAMIGARO_SOUL_DYNASTY.apk "$RUNNER_TEMP/pubapk/"
+          cp import.log export.log "$RUNNER_TEMP/pubapk/" 2>/dev/null || true
+          cd "$RUNNER_TEMP/pubapk"
+          git init -q -b kamigaro-builds
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -qm "APK build ${GITHUB_RUN_NUMBER} (${GITHUB_SHA})"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" kamigaro-builds
+
+      - name: Publish GitHub Release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "kamigaro-v0.1.${GITHUB_RUN_NUMBER}" build/KAMIGARO_SOUL_DYNASTY.apk \
+            --title "KAMIGARO SOUL DYNASTY v0.1.${GITHUB_RUN_NUMBER}" \
+            --notes "APK debug arm64 - build ${GITHUB_RUN_NUMBER} (${GITHUB_SHA})" \
+            --prerelease
