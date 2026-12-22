@@ -23,7 +23,7 @@ func _ready() -> void:
 func play(sfx_name: String, vol_db: float = 0.0, pitch: float = 1.0) -> void:
 	if not enabled:
 		return
-	var s = _get(sfx_name)
+	var s = _stream(sfx_name)
 	if s == null:
 		return
 	var p: AudioStreamPlayer = _pool[_idx]
@@ -40,7 +40,7 @@ func play_rand(names: Array, vol_db: float = 0.0, pitch_var: float = 0.08) -> vo
 	play(names[randi() % names.size()], vol_db, 1.0 + randf_range(-pitch_var, pitch_var))
 
 
-func _get(sfx_name: String):
+func _stream(sfx_name: String):
 	if _streams.has(sfx_name):
 		return _streams[sfx_name]
 	var path := "res://assets/audio/sfx/%s.wav" % sfx_name

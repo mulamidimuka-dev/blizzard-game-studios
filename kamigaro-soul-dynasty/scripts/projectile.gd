@@ -57,7 +57,7 @@ func _physics_process(delta: float) -> void:
 		for e in get_tree().get_nodes_in_group("enemy"):
 			if e.dead or _hit_ids.has(e.get_instance_id()):
 				continue
-			var d := Vector2(e.global_position.x - global_position.x, e.global_position.z - global_position.z).length()
+			var d: float = Vector2(e.global_position.x - global_position.x, e.global_position.z - global_position.z).length()
 			if d < e.radius + radius:
 				var y_rel: float = global_position.y - e.global_position.y
 				if y_rel < -0.2 or y_rel > e.height + 0.3:
@@ -75,7 +75,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		var p = arena.player
 		if p != null and not p.dead:
-			var d2 := Vector2(p.global_position.x - global_position.x, p.global_position.z - global_position.z).length()
+			var d2: float = Vector2(p.global_position.x - global_position.x, p.global_position.z - global_position.z).length()
 			if d2 < 0.55 + radius and global_position.y < 2.2:
 				p.take_damage(damage, global_position - vel.normalized())
 				Fx.burst(arena, global_position, col, 8, 4.0, 0.3)
@@ -91,7 +91,7 @@ func _explode() -> void:
 		for e in get_tree().get_nodes_in_group("enemy"):
 			if e.dead:
 				continue
-			var d := Vector2(e.global_position.x - pos.x, e.global_position.z - pos.z).length()
+			var d: float = Vector2(e.global_position.x - pos.x, e.global_position.z - pos.z).length()
 			if d < aoe + e.radius:
 				source.hit_enemy(e, damage, 3.0)
 	queue_free()

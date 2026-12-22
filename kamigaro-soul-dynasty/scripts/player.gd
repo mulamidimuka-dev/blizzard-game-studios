@@ -270,7 +270,7 @@ func nearest_enemy(max_d: float, cone_deg: float = 360.0):
 			continue
 		var to: Vector3 = e.global_position - global_position
 		to.y = 0.0
-		var d := to.length() - e.radius
+		var d: float = to.length() - e.radius
 		if d > bd:
 			continue
 		if cone_deg < 359.0 and to.length() > 0.1:

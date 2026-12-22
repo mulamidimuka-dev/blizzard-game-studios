@@ -453,7 +453,7 @@ func _schedule_strike(c: Vector3, delay: float) -> void:
 		Fx.orb(arena, pos + Vector3(0, 1.0, 0), 1.2, Color(1.0, 0.95, 0.5), 0.3)
 		Sfx.play("explosion_02", -7.0, 1.1)
 		var pl = arena.player
-		var d := Vector2(pl.global_position.x - c.x, pl.global_position.z - c.z).length()
+		var d: float = Vector2(pl.global_position.x - c.x, pl.global_position.z - c.z).length()
 		if d < 3.0:
 			pl.take_damage(dmg, pos))
 
@@ -486,20 +486,20 @@ func _resolve_attack(p, dist: float) -> void:
 	elif ai == "ranged":
 		var n: int = def.get("shots", 1)
 		var spread: float = def.get("spread", 0.0)
-		var base := (p.global_position - pos)
+		var base: Vector3 = p.global_position - pos
 		base.y = 0.0
 		base = base.normalized()
 		for i in n:
 			var off := 0.0
 			if n > 1:
 				off = -spread * 0.5 * float(n - 1) + spread * float(i)
-			var dd := base.rotated(Vector3.UP, deg_to_rad(off))
+			var dd: Vector3 = base.rotated(Vector3.UP, deg_to_rad(off))
 			_shoot(pos + Vector3(0, minf(height * 0.6, 2.0), 0) + dd * 0.8, dd, float(def.get("shot_spd", 11.0)), dmg, col.lightened(0.2))
 		Sfx.play("throw", -8.0, 0.8)
 		state = "recover"
 		state_t = recover
 	elif ai == "charger":
-		var dd2 := (p.global_position - pos)
+		var dd2: Vector3 = p.global_position - pos
 		dd2.y = 0.0
 		_charge_dir = dd2.normalized()
 		facing = atan2(_charge_dir.x, _charge_dir.z)
@@ -530,11 +530,11 @@ func _resolve_boss(p, d: float, pos: Vector3) -> void:
 				var a := TAU * float(i) / 14.0
 				_shoot(pos + Vector3(0, 1.4, 0), Vector3(sin(a), 0, cos(a)), 8.0, dmg * 0.45, col.lightened(0.2))
 		"fan":
-			var base := (p.global_position - pos)
+			var base: Vector3 = p.global_position - pos
 			base.y = 0.0
 			base = base.normalized()
 			for i in 9:
-				var dd := base.rotated(Vector3.UP, deg_to_rad(-40.0 + 10.0 * float(i)))
+				var dd: Vector3 = base.rotated(Vector3.UP, deg_to_rad(-40.0 + 10.0 * float(i)))
 				_shoot(pos + Vector3(0, 1.8, 0) + dd, dd, 11.0, dmg * 0.4, col.lightened(0.3))
 		"summon":
 			_summon()
