@@ -89,6 +89,15 @@ func base_library() -> AnimationLibrary:
 					a.loop_mode = Animation.LOOP_LINEAR
 				_anim_lib.add_animation(n, a)
 		inst.free()
+	# Godot retire le suffixe "_Loop" à l'import glTF et active la boucle :
+	# on recrée l'alias "<nom>_Loop" pour que play("Idle_Loop") fonctionne.
+	for n in _anim_lib.get_animation_list():
+		var sn := String(n)
+		if sn.ends_with("_Loop"):
+			continue
+		var al: Animation = _anim_lib.get_animation(n)
+		if al.loop_mode != Animation.LOOP_NONE and not _anim_lib.has_animation(sn + "_Loop"):
+			_anim_lib.add_animation(sn + "_Loop", al)
 	return _anim_lib
 
 

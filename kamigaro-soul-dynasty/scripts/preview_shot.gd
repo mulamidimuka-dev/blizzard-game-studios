@@ -58,7 +58,8 @@ func _run() -> void:
 	arena._phase_t = 9999.0
 	# gros plans armes
 	for w in 3:
-		p.do_swap(w)
+		p.weapon = w
+		p.fighter.set_weapon(w)
 		await _wait_s(0.5)
 		_cam(arena, p.global_position + Vector3(1.4, 1.5, 2.2), p.global_position + Vector3(0.0, 1.2, 0.0))
 		await _wait_s(0.5)

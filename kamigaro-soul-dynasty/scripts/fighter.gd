@@ -107,6 +107,7 @@ func _attach_hair(female: bool) -> void:
 	var mi = Game.find_first(hp, "MeshInstance3D")
 	if mi != null:
 		mi.get_parent().remove_child(mi)
+		mi.owner = null
 		skeleton.add_child(mi)
 		mi.skeleton = NodePath("..")
 		mi.transform = Transform3D.IDENTITY
